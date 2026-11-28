@@ -586,7 +586,30 @@ class PolygonAutomation:
 
         return success
 
-    # Step 10: Build Complete Problem Record
+    # Step 10: Resolve Real Polygon Import URL & Build Complete Problem Record
+    def resolve_cf_import_url(
+        self,
+        problem_id: int,
+        owner: str,
+        short_name: str,
+        package_id: Optional[int] = None,
+    ) -> str:
+        """Resolve Polygon's real p<6-char-hash>/<owner>/<short_name> URL from the built package problem.xml."""
+        try:
+            target_pkg_id = package_id
+            if not target_pkg_id:
+                packages = self.client.list_packages(problem_id=problem_id)
+                ready_pkgs = [p for p in packages if p.get("state") == "READY"]
+                if ready_pkgs:
+                    target_pkg_id = max(ready_pkgs, key=lambda x: x.get("id", 0)).get("id")
+            if target_pkg_id:
+                real_url = self.client.get_package_problem_url(problem_id=problem_id, package_id=target_pkg_id)
+                if real_url:
+                    return real_url
+        except Exception:
+            pass
+        return f"https://polygon.codeforces.com/p{problem_id}/{owner}/{short_name}"
+
     def build_record(
         self,
         problem_id: int,
@@ -595,10 +618,10 @@ class PolygonAutomation:
         source_url: str,
         code: GeneratedCode,
         problem: ProblemData,
+        package_id: Optional[int] = None,
     ) -> PolygonProblemRecord:
-        """Construct full PolygonProblemRecord with direct Codeforces import link."""
-        cf_url = f"https://polygon.codeforces.com/p{problem_id}/{owner}/{short_name}"
-        poly_url = f"https://polygon.codeforces.com/p{problem_id}/{short_name}"
+        """Construct full PolygonProblemRecord with real Codeforces import link."""
+        real_url = self.resolve_cf_import_url(problem_id, owner, short_name, package_id=package_id)
         subtasks_desc = ", ".join(
             [f"Subtask {s.subtask_id} ({s.points} pts: {s.test_count} tests)" for s in problem.subtasks]
         )
@@ -607,8 +630,8 @@ class PolygonAutomation:
             id=problem_id,
             name=short_name,
             owner=owner,
-            url=poly_url,
-            cf_import_url=cf_url,
+            url=real_url,
+            cf_import_url=real_url,
             source_url=source_url,
             total_tests=len(code.tests),
             subtasks_summary=subtasks_desc,
@@ -835,7 +858,15 @@ def run_upload_pipeline(
                     polygon_auto.grant_access_to_codeforces(problem_id)
                     _log("✓ Bước 9: Đã phân quyền chia sẻ cho user 'codeforces'.", "9/10 Access OK", 99)
 
-                # Step 10: Final summary
+                # Step 10: Resolve Real Import URL & Final summary
+                real_url = polygon_auto.resolve_cf_import_url(
+                    problem_id=problem_id,
+                    owner=owner,
+                    short_name=problem_data.short_name,
+                    package_id=record.package_id,
+                )
+                record.cf_import_url = real_url
+                record.url = real_url
                 subtasks_summary = ", ".join(
                     [f"Subtask {s.subtask_id} ({s.points} pts: {s.test_count} tests)" for s in problem_data.subtasks]
                 )

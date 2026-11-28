@@ -451,6 +451,34 @@ class PolygonClient:
             "verify": "true" if verify else "false",
         })
 
+    def get_package_problem_url(self, problem_id: int, package_id: int, pkg_type: str = "standard") -> Optional[str]:
+        """Download built package zip and extract real p<6-char-hash> Codeforces import URL from problem.xml."""
+        import io
+        import re
+        import zipfile
+
+        req_params: Dict[str, Any] = {
+            "problemId": problem_id,
+            "packageId": package_id,
+            "type": pkg_type,
+            "apiKey": self.api_key,
+            "time": int(time.time()),
+        }
+        req_params["apiSig"] = self._generate_signature("problem.package", req_params)
+        url = f"{self.api_url}problem.package"
+        try:
+            response = self.session.post(url, data=req_params, timeout=45)
+            if response.status_code != 200:
+                return None
+            with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+                if "problem.xml" not in zf.namelist():
+                    return None
+                xml_head = zf.read("problem.xml").decode("utf-8", errors="replace")[:2048]
+            m = re.search(r'url="(https://polygon\.codeforces\.com/p[^"]+)"', xml_head)
+            return m.group(1) if m else None
+        except Exception:
+            return None
+
     # ==================== Access Management ====================
 
     def set_access(self, problem_id: int, login: str, access_type: str = "WRITE") -> None:
