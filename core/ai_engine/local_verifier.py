@@ -186,8 +186,9 @@ class LocalVerifier:
                 except Exception as ex:
                     self.last_errors.append(f"generator.cpp compile exception: {ex}")
 
-            # 2.5 Compile Optional Validator (non-fatal if invalid)
+            # 2.5 Compile Optional Validator (non-fatal if invalid on official samples)
             val_compiled = False
+            val_passed_samples = False
             val_exe = tmpdir / "validator.exe"
             if enable_validator and code.validator_cpp and code.validator_cpp.strip():
                 val_cpp = tmpdir / "validator.cpp"
@@ -201,6 +202,23 @@ class LocalVerifier:
                     )
                     if compile_val.returncode == 0:
                         val_compiled = True
+                        val_passed_samples = True
+                        for sample in problem.sample_tests:
+                            s_inp = sample.input_text.strip()
+                            if not s_inp:
+                                continue
+                            sv_res = subprocess.run(
+                                [str(val_exe)],
+                                input=s_inp + "\n",
+                                text=True,
+                                capture_output=True,
+                                timeout=3,
+                            )
+                            if sv_res.returncode != 0:
+                                val_compiled = False
+                                val_passed_samples = False
+                                code.validator_cpp = ""
+                                break
                     else:
                         code.validator_cpp = ""
                 except Exception:
@@ -215,9 +233,10 @@ class LocalVerifier:
             # Helper to validate input with validator.exe
             val_rejected_count = 0
             val_checked_count = 0
+            last_val_stderr = ""
 
             def _validate_input(inp_data: str) -> bool:
-                nonlocal val_compiled, val_rejected_count, val_checked_count
+                nonlocal val_compiled, val_rejected_count, val_checked_count, last_val_stderr
                 if not val_compiled:
                     return True
                 val_checked_count += 1
@@ -232,8 +251,15 @@ class LocalVerifier:
                     if v_res.returncode == 0:
                         return True
                     val_rejected_count += 1
-                    # Disable overly strict/buggy validator if it rejects >50% after >=4 checks
+                    last_val_stderr = (v_res.stderr or v_res.stdout or "").strip()[:300]
+                    # Keep validator intact and trigger AI self-healing if validator passed samples (gen.cpp violated bounds)
                     if val_checked_count >= 4 and val_rejected_count > val_checked_count * 0.5:
+                        if val_passed_samples and allow_early_abort:
+                            self.last_errors.append(
+                                f"generator.cpp outputs violated constraints checked by validator.cpp "
+                                f"({val_rejected_count}/{val_checked_count} rejected): {last_val_stderr}"
+                            )
+                            return False
                         val_compiled = False
                         code.validator_cpp = ""
                         return True
@@ -338,6 +364,11 @@ class LocalVerifier:
                         args_str = cmd_match.group(1).strip()
                         args = shlex.split(args_str) if args_str else []
                         _run_gen_and_sol(args, current_subtask_id, f"Subtask {current_subtask_id} Test ({args_str})")
+                        if self.last_errors and allow_early_abort:
+                            break
+
+            if self.last_errors and allow_early_abort:
+                return code
 
             # 4. Fill remaining tests across subtasks using generator seeds (no duplicate copying!)
             active_subtasks = subtasks if subtasks else [

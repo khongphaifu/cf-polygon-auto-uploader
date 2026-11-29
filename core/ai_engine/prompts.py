@@ -79,7 +79,7 @@ Return ONLY a valid JSON object with the exact schema below:
   "constraints": "Concise summary of all variable constraints",
   "checker_type": "std::wcmp.cpp",
   "title_vi": "Tiêu đề Tiếng Việt",
-  "legend_vi": "Nội dung đề bài Tiếng Việt...\\n\\n\\textbf{{Yêu cầu:}} ...",
+  "legend_vi": "Nội dung đề bài Tiếng Việt (trung thành tuyệt đối với đề gốc)...",
   "input_format_vi": "Dòng đầu tiên gồm...",
   "output_format_vi": "Một dòng duy nhất in ra...",
   "scoring_vi": "\\begin{{center}}\\n\\begin{{tabular}}{{|c|c|c|}}\\n\\hline\\n\\textbf{{Subtask}} & \\textbf{{Điểm}} & \\textbf{{Giới hạn}} \\\\\\n\\hline\\n1 & 30 & $N \\\\le 100$ \\\\\\n\\hline\\n2 & 30 & $N \\\\le 2000$ \\\\\\n\\hline\\n3 & 40 & Không có ràng buộc gì thêm \\\\\\n\\hline\\n\\end{{tabular}}\\n\\end{{center}}",
@@ -146,7 +146,7 @@ Return ONLY a valid JSON object with the exact schema:
   "constraints": "Summary of all variable constraints",
   "checker_type": "std::wcmp.cpp",
   "title_vi": "Tiêu đề Tiếng Việt",
-  "legend_vi": "Nội dung đề bài Tiếng Việt...\\n\\n\\textbf{{Yêu cầu:}} ...",
+  "legend_vi": "Nội dung đề bài Tiếng Việt (trung thành tuyệt đối với đề gốc)...",
   "input_format_vi": "Dòng đầu tiên gồm...",
   "output_format_vi": "Một dòng duy nhất in ra...",
   "scoring_vi": "\\begin{{center}}\\n\\begin{{tabular}}{{|c|c|c|}}\\n\\hline\\n\\textbf{{Subtask}} & \\textbf{{Điểm}} & \\textbf{{Giới hạn}} \\\\\\n\\hline\\n1 & 30 & $N \\\\le 100$ \\\\\\n\\hline\\n2 & 30 & $N \\\\le 2000$ \\\\\\n\\hline\\n3 & 40 & Không có ràng buộc gì thêm \\\\\\n\\hline\\n\\end{{tabular}}\\n\\end{{center}}",
@@ -220,14 +220,15 @@ CRITICAL REQUIREMENTS FOR GENERATOR (`generator_cpp`):
    - `string type_flag = argc >= 4 ? string(argv[3]) : "random";`: Test profile (`"min"`, `"small"`, `"mid"`, `"overflow"`, `"many_t"`, `"random"`, `"stress"`, `"max"`, `"dense"`).
 3. MULTI-TESTCASE (`t` / `T` / `\\tau`) & MULTI-QUERY (`q`) PROBLEMS — CRITICAL RULE:
    - NEVER hardcode `int t = 1;` or `int q = 1;`!
+   - ALWAYS clamp `t` by the problem's exact upper bound `T_max`! **NEVER generate `t > T_max` in ANY subtask!**
    - If the problem has multiple test cases `t` (with a sum-of-N constraint like $\\sum n \\le N_{\\max}$) or queries `q`:
-     * **Subtask 1 (small)**: Vary `t` between `2` and `15` (plus include a `t = 1` edge case when `seed % 5 == 0`), with small `n` per case respecting Subtask 1 limits.
-     * **Subtask 2 (medium)**: Vary `t` between `3` and `30`, scaling `n` so $\\sum n$ reaches Subtask 2 limits without exceeding them.
+     * **Subtask 1 (small)**: Vary `t` between `min(T_max, 2)` and `min(T_max, 15)` (plus include a `t = 1` edge case when `seed % 5 == 0`), with small `n` per case respecting Subtask 1 limits.
+     * **Subtask 2 (medium)**: Vary `t` between `min(T_max, 3)` and `min(T_max, 30)`, scaling `n` so $\\sum n$ reaches Subtask 2 limits without exceeding them.
      * **Subtask 3 (full scale)**: Use `type_flag` and `seed % 3` to cover ALL 3 mandatory stress profiles:
-       - Profile A (`type_flag` is `"min"`, `"overflow"`, or `seed % 3 == 0` -> High-$t$, Small-$n$): Generate MANY test cases (`t` up to `min(T_max, 5000)`, e.g. `1000..5000`) each with small `n` (`1..10`) so $\\sum n \\le N_{\\text{upload}}$ (catches dirty global arrays/resets and per-case overhead).
-       - Profile B (`type_flag` is `"mid"`, `"random"`, `"dense"`, or `seed % 3 == 1` -> Medium-$t$, Dense $\\sum n$): Generate medium `t` (`5..25`) with `n` distributed so $\\sum n$ approaches target max constraints.
-       - Profile C (`type_flag` is `"max"`, `"stress"`, or `seed % 3 == 2` -> Low-$t$, Max-$n$): Generate `t = 1..3` with `n` hitting full constraints (capped at `min(N_max, 200000)` per single manual test if huge arrays, so generated input stays under `3.5 MB` for reliable Polygon API upload).
-   - Strictly obey $\\sum n \\le N_{\\max}$ and $t \\le T_{\\max}$ in every case so `validator.cpp` passes 100%!
+       - Profile A (`type_flag` is `"min"`, `"overflow"`, or `seed % 3 == 0` -> High-$t$, Small-$n$): Generate MANY test cases (`t` up to `min(T_max, 5000)`, e.g. `1000..min(T_max, 5000)`) each with small `n` (`1..10`) so $\\sum n \\le N_{\\text{upload}}$ (catches dirty global arrays/resets and per-case overhead).
+       - Profile B (`type_flag` is `"mid"`, `"random"`, `"dense"`, or `seed % 3 == 1` -> Medium-$t$, Dense $\\sum n$): Generate medium `t` (`min(T_max, 5)..min(T_max, 25)`) with `n` distributed so $\\sum n$ approaches target max constraints.
+       - Profile C (`type_flag` is `"max"`, `"stress"`, or `seed % 3 == 2` -> Low-$t$, Max-$n$): Generate `t = 1..min(T_max, 3)` with `n` hitting full constraints (capped at `min(N_max, 200000)` per single manual test if huge arrays, so generated input stays under `3.5 MB` for reliable Polygon API upload).
+   - Strictly obey $\\sum n \\le N_{\\max}$ and $1 \\le t \\le T_{\\max}$ in EVERY subtask so `validator.cpp` passes 100%!
 4. For single-test problems without `t`: generate up to full Subtask 3 constraints (using `min(N_max, 200000)` if printing millions of large numbers would exceed `3.5 MB`).
 5. Match the exact Input Format (no trailing spaces, end every line with `\\n`).
 
