@@ -35,8 +35,9 @@ class GenerationConfig:
     default_time_limit_ms: int = 1000
     default_memory_limit_mb: int = 256
     auto_grant_access_to_codeforces: bool = True
+    extra_access_users: list = field(default_factory=list)
     auto_package: bool = True
-    full_package: bool = False    # False = Standard package only (faster); True = Standard+Windows+Linux
+    full_package: bool = True     # True = Standard+Windows+Linux (required by CF for custom executables); False = Standard only
     verify_package: bool = True   # Run Polygon server-side verification when building package
 
 

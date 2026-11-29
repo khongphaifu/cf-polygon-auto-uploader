@@ -125,7 +125,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                                 <span>Chạy mới (Bỏ qua Cache)</span>
                             </label>
                             <label class="inline-flex items-center space-x-2 cursor-pointer">
-                                <input type="checkbox" id="fullPkgCheck" class="rounded bg-slate-950 border-slate-700 text-blue-500">
+                                <input type="checkbox" id="fullPkgCheck" checked class="rounded bg-slate-950 border-slate-700 text-blue-500">
                                 <span>Full Package (Std+Win+Linux)</span>
                             </label>
                         </div>
@@ -366,10 +366,10 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 lang_mode = data.get("lang_mode", "both")
                 use_file_io = bool(data.get("use_file_io", False))
                 ignore_cache = bool(data.get("ignore_cache", False))
-                full_package = bool(data.get("full_package", False))
+                full_package = bool(data.get("full_package", True))
             except Exception:
                 url = ""
-                num_tests, lang_mode, use_file_io, ignore_cache, full_package = 30, "both", False, False, False
+                num_tests, lang_mode, use_file_io, ignore_cache, full_package = 30, "both", False, False, True
 
             if not url or DASHBOARD_STATE["is_running"]:
                 self.send_response(400)
@@ -399,7 +399,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 lang_mode = data.get("lang_mode", "both")
                 use_file_io = bool(data.get("use_file_io", False))
                 ignore_cache = bool(data.get("ignore_cache", False))
-                full_package = bool(data.get("full_package", False))
+                full_package = bool(data.get("full_package", True))
             except Exception as ex:
                 self.send_response(400)
                 self.send_header("Content-Type", "application/json")
@@ -440,7 +440,7 @@ def run_pipeline_background(
     lang_mode: str = "both",
     use_file_io: bool = False,
     ignore_cache: bool = False,
-    full_package: bool = False,
+    full_package: bool = True,
     display_source: Optional[str] = None,
 ):
     DASHBOARD_STATE["is_running"] = True

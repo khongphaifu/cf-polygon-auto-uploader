@@ -463,10 +463,15 @@ class PolygonAutomation:
                     if packages:
                         new_pkgs = [p for p in packages if p.get("id", 0) > max_prev_id]
                         if new_pkgs:
-                            target_pkg = max(new_pkgs, key=lambda x: x.get("id", 0))
-                            state = target_pkg.get("state", "UNKNOWN")
-                            if state in ["READY", "FAILED", "WARNING"]:
-                                pkg_result = target_pkg
+                            latest_id = max(p.get("id", 0) for p in new_pkgs)
+                            same_id = [p for p in new_pkgs if p.get("id") == latest_id]
+                            states = [p.get("state", "UNKNOWN") for p in same_id]
+                            if any(s == "FAILED" for s in states):
+                                pkg_result = next(p for p in same_id if p.get("state") == "FAILED")
+                                break
+                            all_done = all(s in ["READY", "WARNING"] for s in states)
+                            if all_done and (not full_package or len(same_id) >= 3 or (time.time() - start_time) > 15):
+                                pkg_result = next((p for p in same_id if p.get("type") == "windows"), same_id[0])
                                 break
                 except Exception:
                     pass
@@ -557,34 +562,36 @@ class PolygonAutomation:
 
         return {"state": "FAILED", "error_message": "Package build exceeded maximum repair attempts."}
 
-    # Step 9: Manage Access (Grant to codeforces)
-    def grant_access_to_codeforces(self, problem_id: int) -> bool:
-        """Grant write/read access to 'codeforces' user and by tag."""
-        success = False
-        try:
-            self.client.set_access(problem_id=problem_id, login="codeforces", access_type="WRITE")
-            success = True
-        except Exception:
-            pass
+    # Step 9: Manage Access (Grant to codeforces & extra users)
+    def grant_access_to_codeforces(
+        self,
+        problem_id: int,
+        extra_users: Optional[List[str]] = None,
+    ) -> List[str]:
+        """Grant WRITE (with READ fallback) access to 'codeforces' and any extra Polygon logins."""
+        candidates: List[str] = ["codeforces"]
+        for u in extra_users or []:
+            u_clean = str(u or "").strip()
+            if u_clean and u_clean not in candidates:
+                candidates.append(u_clean)
 
-        if not success:
+        for login in candidates:
             try:
-                self.client.set_access(problem_id=problem_id, login="codeforces", access_type="READ")
-                success = True
-            except Exception:
-                pass
+                self.client.set_access(problem_id=problem_id, login=login, access_type="WRITE")
+            except Exception as e_write:
+                err_lower = str(e_write).lower()
+                if "not found" in err_lower or "unknown user" in err_lower:
+                    continue
+                try:
+                    self.client.set_access(problem_id=problem_id, login=login, access_type="READ")
+                except Exception:
+                    pass
 
         try:
-            self.client.request("problem.editAccessByTag", {
-                "problemId": problem_id,
-                "tag": "codeforces",
-                "access": "WRITE",
-            })
-            success = True
+            accesses = self.client.list_accesses(problem_id)
+            return [a.get("login", "") for a in accesses if a.get("login") in candidates]
         except Exception:
-            pass
-
-        return success
+            return []
 
     # Step 10: Resolve Real Polygon Import URL & Build Complete Problem Record
     def resolve_cf_import_url(
@@ -603,9 +610,14 @@ class PolygonAutomation:
                 if ready_pkgs:
                     target_pkg_id = max(ready_pkgs, key=lambda x: x.get("id", 0)).get("id")
             if target_pkg_id:
-                real_url = self.client.get_package_problem_url(problem_id=problem_id, package_id=target_pkg_id)
-                if real_url:
-                    return real_url
+                for pkg_type in ("windows", "standard"):
+                    real_url = self.client.get_package_problem_url(
+                        problem_id=problem_id,
+                        package_id=target_pkg_id,
+                        pkg_type=pkg_type,
+                    )
+                    if real_url:
+                        return real_url
         except Exception:
             pass
         return f"https://polygon.codeforces.com/p{problem_id}/{owner}/{short_name}"
@@ -667,8 +679,9 @@ def run_upload_pipeline(
     eff_file_io = config.generation.use_file_io if use_file_io is None else use_file_io
     eff_policy = (points_policy or config.generation.points_policy or "EACH_TEST").strip().upper()
     eff_validator = getattr(config.generation, "enable_validator", True)
-    eff_full_pkg = getattr(config.generation, "full_package", False) if full_package is None else full_package
+    eff_full_pkg = getattr(config.generation, "full_package", True) if full_package is None else full_package
     eff_verify_pkg = getattr(config.generation, "verify_package", True) if verify_package is None else verify_package
+    extra_users = list(getattr(config.generation, "extra_access_users", []) or [])
     src_label = display_source or source
 
     def _log(msg: str, step: str = "", pct: int = 0) -> None:
@@ -815,6 +828,10 @@ def run_upload_pipeline(
                 )
                 _log(f"✓ Bước 6: Đã nạp {len(problem_data.sample_tests)} vidu (0đ) + {len(gen_code.tests)} subtask tests (100đ).", "6/10 Tests OK", 86)
 
+                # Pre-commit Access Grant so package builds with repository permissions already active
+                if config.generation.auto_grant_access_to_codeforces:
+                    polygon_auto.grant_access_to_codeforces(problem_id, extra_users=extra_users)
+
                 # Step 7: Commit
                 _log("Bước 7/10: Commit working copy trên Polygon...", "7/10 Commit", 88)
                 polygon_auto.commit_changes(
@@ -830,7 +847,7 @@ def run_upload_pipeline(
                     _log(f"Bước 8/10: Yêu cầu Polygon build {pkg_kind} ({verify_label})...", "8/10 Build Package", 93)
                     pkg_res = polygon_auto.build_and_wait_package(
                         problem_id,
-                        timeout_sec=90,
+                        timeout_sec=120 if eff_full_pkg else 90,
                         poll_interval=4,
                         problem=problem_data,
                         code=gen_code,
@@ -852,11 +869,11 @@ def run_upload_pipeline(
                     record.status = "SUCCESS"
                     _log("Bước 8: Bỏ qua build package theo cấu hình.", "8/10 Bỏ qua", 96)
 
-                # Step 9: Access to codeforces
+                # Step 9: Re-sync Access to codeforces & extra users after package build
                 if config.generation.auto_grant_access_to_codeforces:
-                    _log("Bước 9/10: Phân quyền WRITE cho user 'codeforces'...", "9/10 Phân quyền", 98)
-                    polygon_auto.grant_access_to_codeforces(problem_id)
-                    _log("✓ Bước 9: Đã phân quyền chia sẻ cho user 'codeforces'.", "9/10 Access OK", 99)
+                    _log("Bước 9/10: Phân quyền & đồng bộ quyền cho 'codeforces'...", "9/10 Phân quyền", 98)
+                    granted_users = polygon_auto.grant_access_to_codeforces(problem_id, extra_users=extra_users)
+                    _log(f"✓ Bước 9: Đã phân quyền & đồng bộ ({', '.join(granted_users) or 'codeforces'}).", "9/10 Access OK", 99)
 
                 # Step 10: Resolve Real Import URL & Final summary
                 real_url = polygon_auto.resolve_cf_import_url(

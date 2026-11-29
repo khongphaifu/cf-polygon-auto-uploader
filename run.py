@@ -105,7 +105,13 @@ def main():
         "--full-package",
         action="store_true",
         default=None,
-        help="Build Full Package (Standard + Windows + Linux) thay vì mặc định chỉ Standard.",
+        help="Build Full Package (Standard + Windows + Linux) (mặc định theo cấu hình: Bật).",
+    )
+    parser.add_argument(
+        "--standard-only",
+        action="store_true",
+        default=None,
+        help="Chỉ build Standard Package thay vì Full Package.",
     )
     parser.add_argument(
         "--no-verify",
@@ -123,7 +129,12 @@ def main():
     config_path = Path(args.config) if args.config else None
     cli = AutoUploaderCLI(config_path=config_path)
 
-    eff_full_pkg = True if args.full_package else None
+    if args.standard_only:
+        eff_full_pkg = False
+    elif args.full_package:
+        eff_full_pkg = True
+    else:
+        eff_full_pkg = None
     eff_verify_pkg = False if args.no_verify else None
 
     if args.test:
