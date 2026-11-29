@@ -12,6 +12,7 @@ POLYGON_LATEX_RULES = """CRITICAL POLYGON LATEX & FORMATTING RULES (STRICTLY ENF
    - NEVER leave raw HTML tags (`<sup>`, `<sub>`, `<div>`, `<p>`, `<br>`, `&le;`, `&ge;`). Convert them to pure LaTeX math.
 2. LATEX MATH & SPECIAL CHARACTERS:
    - Enclose all math variables, bounds, numbers in constraints, and complexity formulas in single dollar signs `$...$` (e.g., `$N$`, `$a_1, a_2, \\dots, a_n$`, `$1 \\le N \\le 10^5$`, `$10^9 + 7$`, `$\\mathcal{O}(N \\log N)$`).
+   - ALWAYS write inline fractions using slash notation `a / b` (e.g., `$\\lfloor x / 2 \\rfloor$`, `$n(n + 1) / 2$`) and simple `\\lfloor`, `\\rfloor`, `\\lceil`, `\\rceil` instead of `\\frac{a}{b}` or `\\left\\lfloor ... \\right\\rfloor`, so Codeforces renders formulas natively in HTML even when MathJax is off (preventing broken `espresso.codeforces.com` formula images).
    - ALWAYS escape literal percent signs as `\\%` (NEVER write bare `%`, because TeX treats `%` as a line comment and deletes the rest of the line!).
    - Use double newlines `\\n\\n` between paragraphs (Polygon merges single newlines).
    - For bulleted lists, ALWAYS use `\\begin{itemize}` and `\\end{itemize}` with `\\item ...`.

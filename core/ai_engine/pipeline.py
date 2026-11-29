@@ -28,10 +28,26 @@ class AIPipeline:
         res = text.strip()
 
         # Recover single-backslash LaTeX commands corrupted into JSON control chars (\t, \b, \f, \r)
-        res = re.sub(r"\t(ext[a-z]*|abular|imes|heta|o\b|riangle|iny)", r"\\t\1", res)
+        res = re.sub(r"\t(ext[a-z]*|abular|imes|heta|o\b|riangle|iny|frac)", r"\\t\1", res)
         res = re.sub(r"\x08(egin|mod|inom|ig[glrm]?|f\b|ar)", r"\\b\1", res)
         res = re.sub(r"\x0c(rac|orall)", r"\\f\1", res)
         res = re.sub(r"\r(ight|floor|ceil|angle)", r"\\r\1", res)
+
+        # Normalize \left\lfloor...\right\rfloor and replace \frac{a}{b} with inline 'a / b' so Codeforces tex-span renders natively without broken espresso PNGs
+        res = res.replace("\\left\\lfloor", "\\lfloor").replace("\\right\\rfloor", "\\rfloor")
+        res = res.replace("\\left\\lceil", "\\lceil").replace("\\right\\rceil", "\\rceil")
+
+        def _frac_to_slash(match: re.Match) -> str:
+            num = match.group(1).strip()
+            den = match.group(2).strip()
+            if re.search(r"(?<!^)[+\-]", num) and not (num.startswith("(") and num.endswith(")")):
+                num = f"({num})"
+            if re.search(r"[+\-*/\s]", den) and not (den.startswith("(") and den.endswith(")")):
+                den = f"({den})"
+            return f"{num} / {den}"
+
+        for _ in range(2):
+            res = re.sub(r"\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}", _frac_to_slash, res)
 
         # Convert Markdown headings (### Heading) -> \textbf{Heading}
         res = re.sub(r"(?m)^#{1,6}\s+(.+?)\s*$", r"\\textbf{\1}", res)
